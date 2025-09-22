@@ -1,0 +1,1 @@
+ssh 192.168.5.6 ls  -t -l  /RLK_VM/VOI/reg/base | head -n 2
