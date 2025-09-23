@@ -20,8 +20,6 @@ ProcessManager::ProcessManager(const QString &program, const QStringList &args, 
         connect(process, SIGNAL(finished(int,QProcess::ExitStatus)),
                 this, SLOT(processFinished(int,QProcess::ExitStatus)) );
 
-                qDebug() << "ZZZZ";
-
         startProcess();
 
         QTimer * tmr = new QTimer(this);
@@ -45,17 +43,8 @@ ProcessManager::ProcessManager(const QString &program, const QStringList &args, 
     }
 
 
-    void ProcessManager::readStdout() {
-        while (process->canReadLine()) {
-            QByteArray line = process->readLine();
-            sendUdp("stdout", line);
-        }
-    }
 
     void ProcessManager::readStdouterr() {
-
-
-        qDebug() << "SSS";
 
         bool nothingToRead = true;
         do
@@ -65,35 +54,38 @@ ProcessManager::ProcessManager(const QString &program, const QStringList &args, 
             process->setReadChannel(QProcess::StandardError );
             if (process->canReadLine()) {
                 QByteArray line = process->readLine();
-                sendUdp("stderr", line);
+                sendUdp(ETextMsg, EStdio, line.trimmed());
                 nothingToRead = false;
             }
 
             process->setReadChannel(QProcess::StandardOutput );
             if (process->canReadLine()) {
                 QByteArray line = process->readLine();
-                sendUdp("stdout", line);
+                sendUdp(ETextMsg, EStderr, line.trimmed() );
                 nothingToRead = false;
             }
         }while( nothingToRead == false );
 
     }
 
-    void ProcessManager::readStderr() {
-        while (process->canReadLine()) {
-            QByteArray line = process->readLine();
-            sendUdp("stderr", line);
-        }
-    }
 
-    void ProcessManager::sendUdp(const QString &channel, const QByteArray &line) {
-        QByteArray message = QString("[%1][%2] %3").arg( prefix+"*"+program )
-                                 .arg(channel)
-                                 .arg(QString::fromUtf8(line).trimmed())
-                                 .toUtf8();
+    void ProcessManager::sendUdp(MsgType msg_type, ChannelType channel_type, const QByteArray &line) {
+//        QByteArray message = QString("[%1][%2] %3").arg( prefix+"*"+program )
+//                                 .arg(channel)
+//                                 .arg(QString::fromUtf8(line).trimmed())
+//                                 .toUtf8();
+        Msg msg;
+        msg.type = msg_type;
+        msg.channelType = channel_type;
+        strncpy( (char *)msg.processName, (char *)program.toUtf8().data(), 32 );
+        strncpy( (char *)msg.prefix, (char *)prefix.toUtf8().data(), 16 );
+
+        QByteArray message( (char *)&msg, sizeof(msg) );
+        message += line; // Add payload
 
         if( verbose )
-            qDebug() << message;
+            qDebug() << line;
+
         udpSocket->writeDatagram(message, QHostAddress::LocalHost, 54321);
     }
 
@@ -136,31 +128,48 @@ ProcessManager::ProcessManager(const QString &program, const QStringList &args, 
     void ProcessManager::processFinished(int exitCode, QProcess::ExitStatus status) {
         Q_UNUSED(exitCode);
         Q_UNUSED(status);
-        sendUdp("stdout", "[Process finished]");
+        sendUdp(ETextMsg, EStderr,  "Process finished");
+
+        qDebug() << "Process finished!";
+
     }
 
 
-    double ProcessManager::getProcessInfo(int pid)
+    ProcessInfo ProcessManager::getProcessInfo()
     {
-        QProcess ps;
-        ps.start("ps", {"-p", QString::number(pid), "-o", "%cpu="});
-        ps.waitForFinished();
-        QByteArray cpuOutput = ps.readAllStandardOutput();
-        double cpuUsage = cpuOutput.trimmed().toDouble();
+        ProcessInfo processInfo;
+        processInfo.process_state = process->state();
 
-        return cpuUsage;
+        if( process->state() == QProcess::NotRunning )
+        {
+
+        }
+        else
+        {
+            int pid = process->processId();
+            QProcess ps;
+            ps.start("ps", {"-p", QString::number(pid), "-o", "%cpu,rss"});
+            ps.waitForFinished();
+            QString output = ps.readAllStandardOutput();
+            QStringList lines = output.split("\n", Qt::SkipEmptyParts);
+            if (lines.size() < 2) return ProcessInfo();
+
+            QStringList values = lines[1].simplified().split(" ");
+            if (values.size() >= 2) {
+                processInfo.cpuUsage = values[0].toDouble();
+                processInfo.mem = values[1].toInt();
+            }
+        }
+
+        return processInfo;
     }
 
 
     void ProcessManager::onSecTimer()
     {
-        if( process->state() == QProcess::Running )
-        {
-            double cpu = getProcessInfo( process->processId() );
-            sendUdp("info",QString("run %1").arg(cpu).toUtf8() );
-        }
+        ProcessInfo processInfo;
+        processInfo = getProcessInfo( );
 
-        qDebug() << "DDD";
-
+        sendUdp(EProcessInfoMsg, EStdio, QByteArray((char*)&processInfo, sizeof(processInfo) ) );
     }
 

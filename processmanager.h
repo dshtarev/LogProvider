@@ -7,6 +7,36 @@
 #include <QUdpSocket>
 
 
+enum MsgType
+{
+    ETextMsg,
+    EProcessInfoMsg
+};
+
+enum ChannelType
+{
+    EStdio,
+    EStderr
+};
+
+struct ProcessInfo
+{
+    double  cpuUsage;
+    int     mem;
+    uint8_t process_state;
+
+};
+
+
+struct Msg
+{
+    uint8_t type;
+    uint8_t channelType;
+    char    processName[32];
+    char    prefix[16];
+    char    payload[];
+};
+
 class ProcessManager : public QObject
 {
     Q_OBJECT
@@ -16,10 +46,8 @@ public:
     void setPrefix( const QString & _p );
 
 private slots:
-    void readStdout();
     void readStdouterr();
-    void readStderr();
-    void sendUdp(const QString &channel, const QByteArray &line);
+    void sendUdp(MsgType msg_type, ChannelType channel_type, const QByteArray &line);
     void processUdp();
     void startProcess();
     void killProcess();
@@ -27,7 +55,7 @@ private slots:
     void processFinished(int exitCode, QProcess::ExitStatus status);
 
 
-    double getProcessInfo(int pid);
+    ProcessInfo getProcessInfo();
 
 public slots:
     void onSecTimer();
