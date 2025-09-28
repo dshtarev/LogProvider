@@ -5,7 +5,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QUdpSocket>
-
+#include <time.h>
 
 enum MsgType
 {
@@ -23,7 +23,8 @@ struct ProcessInfo
 {
     double  cpuUsage;
     int     mem;
-    uint8_t process_state;
+    uint8_t processState;
+    time_t  startTime;
 
 };
 
@@ -68,6 +69,9 @@ private:
 
     bool verbose;
     QString prefix;
+
+    int respawnCount;
+    time_t startTime;
 };
 
 

@@ -3,6 +3,7 @@
 #include <QUdpSocket>
 #include <QTextStream>
 #include <QTimer>
+#include <QDateTime>
 
 
 ProcessManager::ProcessManager(const QString &program, const QStringList &args, QObject *parent)
@@ -111,6 +112,8 @@ ProcessManager::ProcessManager(const QString &program, const QStringList &args, 
     void ProcessManager::startProcess() {
         if (process->state() == QProcess::Running)
             return;
+
+        startTime = QDateTime::currentDateTime().toTime_t();
         process->start(program, args);
     }
 
@@ -138,7 +141,7 @@ ProcessManager::ProcessManager(const QString &program, const QStringList &args, 
     ProcessInfo ProcessManager::getProcessInfo()
     {
         ProcessInfo processInfo;
-        processInfo.process_state = process->state();
+        processInfo.processState = process->state();
 
         if( process->state() == QProcess::NotRunning )
         {
@@ -158,6 +161,7 @@ ProcessManager::ProcessManager(const QString &program, const QStringList &args, 
             if (values.size() >= 2) {
                 processInfo.cpuUsage = values[0].toDouble();
                 processInfo.mem = values[1].toInt();
+                processInfo.startTime = startTime;
             }
         }
 
