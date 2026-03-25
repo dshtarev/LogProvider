@@ -20,3 +20,5 @@ SOURCES += main.cpp  \
 
 HEADERS +=  \
     processmanager.h
+
+win32:LIBS += -lpsapi
